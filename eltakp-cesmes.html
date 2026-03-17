@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>✦ Elastik İp Dünyası</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#000d1a;font-family:'Space Mono',monospace;}
+#app{position:relative;width:100vw;height:100vh}
+#video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+#main-canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+#ui{position:absolute;top:20px;left:20px;z-index:10;pointer-events:none}
+.logo{color:#00f5ff;font-size:12px;letter-spacing:.2em;text-transform:uppercase}
+#overlay{position:absolute;inset:0;background:#000d1a;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;gap:20px}
+#overlay.hidden{opacity:0;pointer-events:none;transition:opacity .6s}
+#sbtn{font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#000d1a;background:#00f5ff;border:none;padding:15px 40px;cursor:pointer;box-shadow:0 0 20px #00f5ff55}
+.msg{color:#00f5ff;font-size:10px;opacity:.5;text-align:center;line-height:2}
+</style>
+</head>
+<body>
+<div id="app">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="main-canvas"></canvas>
+  <div id="ui"><div class="logo">✦ ELASTIK IP EFEKTI</div></div>
+  <div id="overlay">
+    <div class="msg">İKİ ELİNİ KULLANARAK<br>İPLERİ GERİP BIRAK</div>
+    <button id="sbtn">Sistemi Başlat</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('main-canvas');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+let W, H;
+
+function resize() {
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W; canvas.height = H;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function onResults(results) {
+  ctx.clearRect(0, 0, W, H);
+  
+  // Arka plan izi (hafif kuyruk efekti)
+  ctx.fillStyle = 'rgba(0, 13, 26, 0.2)';
+  ctx.fillRect(0, 0, W, H);
+
+  if (results.multiHandLandmarks && results.multiHandLandmarks.length >= 2) {
+    const hand1 = results.multiHandLandmarks[0];
+    const hand2 = results.multiHandLandmarks[1];
+
+    // Parmak uçlarını eşleştirerek ip çek (Baş parmak: 4, İşaret: 8, Orta: 12, Yüzük: 16, Serçe: 20)
+    const fingerIndices = [4, 8, 12, 16, 20];
+
+    fingerIndices.forEach(idx => {
+      const p1 = { x: (1 - hand1[idx].x) * W, y: hand1[idx].y * H };
+      const p2 = { x: (1 - hand2[idx].x) * W, y: hand2[idx].y * H };
+
+      drawElasticLine(p1, p2);
+    });
+  }
+}
+
+function drawElasticLine(p1, p2) {
+  const midX = (p1.x + p2.x) / 2;
+  const midY = (p1.y + p2.y) / 2 + 30; // Hafif aşağı sarkma (esneklik hissi)
+
+  ctx.beginPath();
+  ctx.moveTo(p1.x, p1.y);
+  ctx.quadraticCurveTo(midX, midY, p2.x, p2.y);
+  
+  // Neon Stil
+  ctx.shadowBlur = 15;
+  ctx.shadowColor = '#00f5ff';
+  ctx.strokeStyle = '#00f5ff';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  
+  // İç parlaklık
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+const hands = new Hands({
+  locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+});
+
+hands.setOptions({
+  maxNumHands: 2, // İki el takibi aktif
+  modelComplexity: 0, // Lite model (donma yapmaz)
+  minDetectionConfidence: 0.5,
+  minTrackingConfidence: 0.5
+});
+hands.onResults(onResults);
+
+document.getElementById('sbtn').addEventListener('click', async () => {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: 'user', width: 480, height: 360 }
+  });
+  video.srcObject = stream;
+  await video.play();
+  overlay.classList.add('hidden');
+  
+  setInterval(async () => {
+    if (video.readyState >= 2) await hands.send({ image: video });
+  }, 40); // 25 FPS takip (işlemciyi yormaz)
+});
+</script>
+</body>
+</html>
